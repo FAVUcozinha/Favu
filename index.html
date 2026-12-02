@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FAVU Cozinha Afetiva</title>
+    <meta name="description" content="Cozinha afetiva: conheça a FAVU e faça seu pedido pelo cardápio online.">
+    <link rel="canonical" href="https://favucozinha.com.br/">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="FAVU Cozinha Afetiva">
+    <meta property="og:title" content="FAVU Cozinha Afetiva">
+    <meta property="og:description" content="Cozinha afetiva: conheça a FAVU e faça seu pedido pelo cardápio online.">
+    <meta property="og:url" content="https://favucozinha.com.br/">
+    <meta property="og:image" content="https://favucozinha.com.br/images/favu.png">
+    <meta property="og:image:width" content="800">
+    <meta property="og:image:height" content="471">
+    <meta property="og:locale" content="pt_BR">
+    <meta name="twitter:card" content="summary_large_image">
+    <link rel="icon" type="image/png" href="images/favu.png">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="style.css?v=20261014-fontes-1">
+    <style id="rodape-legivel">
+        /* 2026-11-25: assinatura do rodapé sempre legível, mesmo sobre imagens cheias de detalhes (ex.: tema de Natal). */
+        footer .desktop-signature, footer .copy { background: rgba(255, 248, 239, .9); border-radius: 999px; padding: 4px 12px !important; width: fit-content; margin-left: auto !important; margin-right: auto !important; opacity: 1 !important; }
+        footer .copy { margin-top: 4px !important; }
+        /* 2026-11-25: o rodapé usa a imagem no tamanho real, igual ao cabeçalho (sem esticar). */
+        footer { background-size: auto !important; background-repeat: repeat !important; background-position: center top !important; }
+        /* Botões da página inicial: todos com a mesma largura, numa linha só no computador. */
+        @media (min-width: 1024px) {
+            .grid-links { grid-template-columns: none !important; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+            .clean-card { min-width: 0; }
+            .clean-card .card-info { min-width: 0; }
+            .clean-card .card-info p { white-space: normal !important; }
+        }
+        /* Computador com janela baixa: o logo encolhe para caber, sem passar por cima dos botões. */
+        @media (min-width: 1024px) {
+            .hero { overflow: hidden; }
+            .hero > .container, .hero .hero-image-wrapper { height: 100%; display: flex; align-items: center; justify-content: center; min-height: 0; }
+            .hero-logo-big { height: 100% !important; max-height: 50vh !important; width: auto !important; max-width: 90vw !important; object-fit: contain; }
+        }
+        /* Rodapé só com a frase (sem o logo), em todos os tamanhos de tela. */
+        footer .footer-logo { display: none !important; }
+        footer { min-height: 64px !important; justify-content: center !important; padding: 10px 0 !important; }
+        /* Rodapé: uma frase só, numa etiqueta, em qualquer tela:
+           "FAVU Cozinha Afetiva © 2026 Todos os direitos reservados." */
+        footer .footer-container-center { flex-direction: row !important; flex-wrap: wrap; justify-content: center !important; align-items: baseline !important; gap: 0 4px !important; background: rgba(255, 248, 239, .9); border-radius: 999px; padding: 5px 14px !important; width: fit-content; max-width: 92vw; margin: 0 auto !important; }
+        footer .footer-container-center .desktop-signature { display: inline-flex !important; background: none !important; padding: 0 !important; margin: 0 !important; opacity: 1 !important; width: auto !important; }
+        footer .desktop-signature img { display: none !important; }
+        footer .footer-container-center .desktop-signature span, footer .footer-container-center .copy { font-family: Helvetica, Arial, sans-serif !important; font-size: .72rem !important; font-weight: bold !important; color: #1D2814 !important; opacity: 1 !important; background: none !important; padding: 0 !important; margin: 0 !important; line-height: 1.35 !important; width: auto !important; }
+        footer .footer-container-center .copy::before { content: none !important; }
+        /* 2026-11-25: rodapé só com a faixa de imagem, sem textos (mesma altura do cabeçalho). */
+        footer .footer-container-center { display: none !important; }
+        footer { min-height: 56px !important; height: 56px; padding: 0 !important; }
+        /* Rodapé só com a imagem (sem logo e sem textos), em todos os tamanhos de tela. */
+        footer .footer-container-center { display: none !important; }
+        footer { min-height: 56px !important; height: 56px; padding: 0 !important; }
+    </style>
+    <!-- 2026-12-02: aplica o tema guardado (cores, faixas e logos) ANTES de a página aparecer,
+         para o tema de fim de ano não "piscar" com o visual padrão. -->
+    <style>
+        html.tema-esperando header, html.tema-esperando footer { background-image: none !important; }
+        html.tema-esperando .hero-logo-big, html.tema-esperando .menu-logo-img { visibility: hidden; }
+        html.conteudo-esperando #dynamic-grid-links, html.conteudo-esperando #dynamic-nav-links { visibility: hidden; }
+    </style>
+    <script>
+    (function () {
+        var html = document.documentElement;
+        var soltar = function () { html.classList.remove('tema-esperando', 'conteudo-esperando'); };
+        setTimeout(soltar, 3500);
+        if (/[?&]tema_previa=/.test(location.search)) return;
+        var t = null;
+        try { t = JSON.parse(localStorage.getItem('favu_tema_cache') || 'null'); } catch (e) {}
+        if (!t) { html.classList.add('tema-esperando'); return; }
+        var cardapio = /(pedido|cardapio)(\.html)?$/i.test(location.pathname);
+        var m = location.search.match(/[?&]menu=([^&#]+)/);
+        var idCard = m ? decodeURIComponent(m[1]) : 'padrao';
+        var pc = (cardapio && t.porCardapio && t.porCardapio[idCard]) || {};
+        var ci = pc.imgs || {};
+        var falta = false;
+        var img = function (v) {
+            v = String(v || '');
+            if (v.indexOf('cfgimg:') !== 0) return v;
+            var c = null; try { c = localStorage.getItem('favu_img_' + v.slice(7)); } catch (e) {}
+            if (!c) falta = true;
+            return c || '';
+        };
+        var css = [];
+        var fundo = function (sel, v) {
+            if (!v) return;
+            if (v === '__sem__') { css.push(sel + '{background-image:none}'); return; }
+            var r = img(v); if (r) css.push(sel + '{background-image:url("' + r + '")}');
+        };
+        fundo('header', cardapio ? (ci.imgTopoCardapio || t.imgTopoCardapio) : t.imgTopo);
+        fundo('footer', cardapio ? (ci.imgRodapeCardapio || t.imgRodapeCardapio) : t.imgRodape);
+        var cor = function (v) { v = String(v || ''); var g = v.match(/#[0-9a-f]{3,8}|rgba?\([^)]*\)/i); return /gradient\(/i.test(v) ? (g ? g[0] : '') : v; };
+        var vars = [];
+        if (t.bg) vars.push('--bg-color:' + cor(t.bg));
+        if (t.card) vars.push('--card-bg:' + cor(t.card));
+        if (t.txt) vars.push('--text-dark:' + cor(t.txt));
+        if (t.acc) vars.push('--accent-orange:' + cor(t.acc), '--accent-rust:' + cor(t.acc));
+        if (vars.length) css.push(':root{' + vars.join(';') + '}');
+        (Array.isArray(t.regrasCss) ? t.regrasCss : []).forEach(function (r) { css.push(r); });
+        (Array.isArray(pc.regrasCss) ? pc.regrasCss : []).forEach(function (r) { css.push(r); });
+        var logos = cardapio
+            ? { '.menu-logo-img': ci.logoMenuCardapio || t.logoMenuCardapio }
+            : { '.hero-logo-big': t.logoPrincipal, '.menu-logo-img': t.logoMenu || t.logoPrincipal };
+        var trocas = {};
+        Object.keys(logos).forEach(function (sel) { if (logos[sel]) { var r = logos[sel] === '__sem__' ? '__sem__' : img(logos[sel]); if (r) trocas[sel] = r; } });
+        if (falta) html.classList.add('tema-esperando');
+        if (!cardapio && t.conteudoInicio) html.classList.add('conteudo-esperando');
+        var tag = document.createElement('style'); tag.id = 'tema-cedo-css'; tag.textContent = css.join('\n');
+        document.head.appendChild(tag);
+        // Logos: troca a imagem assim que ela aparece no HTML (antes de ser desenhada).
+        var aplicar = function (el) {
+            Object.keys(trocas).forEach(function (sel) {
+                if (!el.matches || !el.matches(sel) || el.dataset.temaCedo) return;
+                if (el.dataset.orig === undefined) el.dataset.orig = el.getAttribute('src') || '';
+                el.dataset.temaCedo = '1';
+                if (trocas[sel] === '__sem__') el.style.display = 'none'; else el.src = trocas[sel];
+            });
+        };
+        if (Object.keys(trocas).length) {
+            var obs = new MutationObserver(function (lista) { lista.forEach(function (mu) { mu.addedNodes.forEach(function (n) { if (n.nodeType === 1) { aplicar(n); if (n.querySelectorAll) n.querySelectorAll('img').forEach(aplicar); } }); }); });
+            obs.observe(html, { childList: true, subtree: true });
+            document.addEventListener('DOMContentLoaded', function () { obs.disconnect(); });
+        }
+    })();
+    </script>
+</head>
+<body>
+
+    <nav id="side-menu" class="side-menu">
+        <button id="close-menu-btn" class="close-menu-btn">&times;</button>
+        <div class="side-menu-content">
+            <div class="menu-logo-container">
+                <img src="images/favu.png" alt="Logo FAVU" class="menu-logo-img">
+            </div>
+
+            <ul class="nav-links" id="dynamic-nav-links">
+                <li><a href="#" id="menu-quem-somos" class="menu-link">QUEM SOMOS</a></li>
+                <li><a href="pedido.html" class="menu-link">FAZER PEDIDO</a></li>
+            </ul>
+
+            <div class="menu-socials">
+                <a href="https://www.instagram.com/favucozinha/" target="_blank" class="menu-social-link">
+                    <i class="fab fa-instagram icon-insta"></i> Nos siga no Instagram
+                </a>
+                <a href="http://wa.me/558195256641" target="_blank" class="menu-social-link">
+                    <i class="fab fa-whatsapp icon-whats"></i> Falar com o Favu
+                </a>
+            </div>
+        </div>
+    </nav>
+
+    <header id="header">
+        <div class="header-container-full">
+            <button id="mobile-menu-btn" class="menu-btn">
+                <i class="fa-solid fa-bars"></i>
+            </button>
+        </div>
+    </header>
+
+    <section class="hero">
+        <div class="container">
+            <div class="hero-image-wrapper">
+                <img src="images/favu.png" alt="FAVU Logo Principal" class="hero-logo-big">
+            </div>
+        </div>
+    </section>
+
+    <section class="links-section">
+        <div class="container">
+            <div class="grid-links" id="dynamic-grid-links">
+                <div class="clean-card" onclick="openAboutModal()">
+                    <div class="card-icon"><i class="fas fa-heart"></i></div>
+                    <div class="card-info">
+                        <h3 class="font-display">Quem Somos</h3>
+                        <p class="font-body">Nossa história e essência.</p>
+                    </div>
+                </div>
+                <a href="pedido.html" class="clean-card">
+                    <div class="card-icon"><i class="fas fa-utensils"></i></div>
+                    <div class="card-info">
+                        <h3 class="font-display">Fazer Pedido</h3>
+                        <p class="font-body">Confira nosso catálogo.</p>
+                    </div>
+                </a>
+                <a href="http://wa.me/558195256641" target="_blank" class="clean-card">
+                    <div class="card-icon"><i class="fab fa-whatsapp"></i></div>
+                    <div class="card-info">
+                        <h3 class="font-display">Chama o Favu</h3>
+                        <p class="font-body">Fale com a gente.</p>
+                    </div>
+                </a>
+                <a href="https://www.instagram.com/favucozinha/" target="_blank" class="clean-card">
+                    <div class="card-icon"><i class="fab fa-instagram"></i></div>
+                    <div class="card-info">
+                        <h3 class="font-display">Instagram</h3>
+                        <p class="font-body">Acompanha a gente.</p>
+                    </div>
+                </a>
+            </div>
+        </div>
+    </section>
+
+    <section class="gallery-section">
+        <div class="slideshow-wrapper" id="slideshow-draggable">
+            <div class="slideshow-track" id="slideshow-track"></div>
+        </div>
+    </section>
+
+    <footer>
+        <div class="container footer-container-center">
+            <img src="images/logoroda.png" alt="FAVU Rodapé" class="footer-logo">
+            <div class="desktop-signature">
+                <img src="images/BS.png" alt="Icone">
+                <span>FAVU Cozinha Afetiva</span>
+            </div>
+            <p class="copy">&copy; 2026 Todos os direitos reservados.</p>
+        </div>
+    </footer>
+
+    <div id="aboutModal" class="modal">
+        <div class="modal-content">
+            <div class="close-btn-wrapper" onclick="closeAboutModal()">
+                <i class="fa-solid fa-xmark close-btn-icon"></i>
+            </div>
+            <div class="modal-body-scroll">
+                <div class="modal-body">
+                    <img src="images/BS.png" alt="História FAVU" class="modal-img">
+                    <div class="font-cocogoose modal-text">
+                        <p>Inspirada nas receitas e lembranças de família, juntamos a tradição e a criatividade para criar pratos, bolos e salgados sob encomenda, uma coisa melhor que a outra.</p>
+                        <p>Tudo artesanal, feito a quatro mãos, de <strong>mãe para filho</strong>, com ingredientes selecionados e um toque especial que só a FAVU tem!</p>
+                        <p class="highlight">Faça sua encomenda e vamos transformar seus momentos especiais em inesquecíveis!</p>
+                    </div>
+                    <a href="http://wa.me/558195256641" target="_blank" class="btn-primary full-width">Falar com o Favu</a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script type="module" src="script.js?v=20261202-cartoes-13"></script>
+</body>
+</html>
