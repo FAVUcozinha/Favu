@@ -2457,8 +2457,6 @@ document.addEventListener("DOMContentLoaded", async function () {
         txt += `*Total Final: R$ ${moedaWA(totalLiquido)}*\n\n`;
         const telMsg = (() => { let n = String(tel).replace(/\D/g, ''); if (n.length > 11 && n.startsWith('55')) n = n.slice(2); if (n.length === 11) return `(${n.slice(0,2)}) ${n.slice(2,7)}-${n.slice(7)}`; if (n.length === 10) return `(${n.slice(0,2)}) ${n.slice(2,6)}-${n.slice(6)}`; if (n.length === 9) return `${n.slice(0,5)}-${n.slice(5)}`; return tel; })();
         txt += `- *Informações:*\nNome: ${nm}\nNúmero: ${telMsg}\nData: ${dataFormatada}\nHorário: ${hr.substring(0,5)}\nPagamento: ${formatarPagamentoCliente(pag, modalidadeCredito)}\n`;
-        // Pix: a chave certa vai na mensagem (o botão "Copiar chave Pix" do WhatsApp passa a copiar ela).
-        if (/pix/i.test(String(pag)) && String(window.__textosCardapio.chavePix || '').trim()) txt += `Chave Pix: ${String(window.__textosCardapio.chavePix).trim()}\n`;
         if(obs) txt += `Observações: ${obs}\n`;
 
         const dadosPedido = {
