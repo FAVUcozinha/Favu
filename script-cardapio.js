@@ -525,7 +525,7 @@ async function carregarDadosSite(id) {
 window.__textosCardapio = { tituloResumo: 'RESUMO DO PEDIDO', botaoFazerPedido: 'FAZER PEDIDO', tituloInfo: 'INFORMAÇÕES DO PEDIDO', botaoConfirmar: 'CONFIRMAR PEDIDO', saudacaoWhatsapp: 'Olá, Favu!\nGostaria de encomendar os itens abaixo:',
     tituloCupom: '', phCupom: '', botaoAplicar: '', rotuloNome: '', phNome: '', rotuloTelefone: '', phTelefone: '', rotuloData: '', rotuloHorario: '', rotuloPagamento: '', rotuloObs: '', phObs: '', botaoEditar: '', botaoAdicionar: '',
     // 2026-12-02: barra do carrinho e títulos das colunas (computador / celular).
-    rotuloBarraCarrinho: 'Ver pedido', cabItem: 'ITEM', cabTamanho: 'Tamanho', cabTamanhoCel: 'TAM.', cabMinimo: 'Mínimo', cabMinimoCel: 'MÍN.', cabUnidade: 'Unidade', cabUnidadeCel: 'UNID.', cabQuantidade: 'Quantidade', cabQuantidadeCel: 'QTD' };
+    chavePix: 'favucozinha@gmail.com', rotuloBarraCarrinho: 'Ver pedido', cabItem: 'ITEM', cabTamanho: 'Tamanho', cabTamanhoCel: 'TAM.', cabMinimo: 'Mínimo', cabMinimoCel: 'MÍN.', cabUnidade: 'Unidade', cabUnidadeCel: 'UNID.', cabQuantidade: 'Quantidade', cabQuantidadeCel: 'QTD' };
 // Escreve os títulos das colunas com os textos do painel (tabelas já montadas e as próximas).
 function atualizarCabecalhosTabela() {
     const T = window.__textosCardapio;
@@ -2325,7 +2325,11 @@ document.addEventListener("DOMContentLoaded", async function () {
 
         const idPedido = gerarIdPedido(); 
         const linhaCardapio = window.__cardapioAtual && window.__cardapioAtual.id !== 'padrao' ? `*Cardápio: ${window.__cardapioAtual.nome}*\n` : '';
-        let txt = `${String(window.__textosCardapio.saudacaoWhatsapp).replace(/\\n/g, '\n')}\n\n*ID: ${idPedido}*\n${linhaCardapio}\n- *Resumo:*\n\n`;
+        // 2026-12-02: o WhatsApp lia o número do pedido (14 dígitos seguidos, como um CNPJ) e o
+        // telefone (55 + DDD + número) como "chave Pix" e mostrava o botão "Copiar chave Pix"
+        // com o número errado. Na mensagem eles vão separados; o ID gravado não muda.
+        const idPedidoMsg = String(idPedido).replace(/^(PED-)?(\d{8})(\d{6})$/, (m, pre, a, b) => `${pre || ''}${a}-${b}`);
+        let txt = `${String(window.__textosCardapio.saudacaoWhatsapp).replace(/\\n/g, '\n')}\n\n*Pedido: ${idPedidoMsg}*\n${linhaCardapio}\n- *Resumo:*\n\n`;
         const moedaWA = (v) => (Number(v) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
         let total = 0; 
         const gResumo = {}; 
@@ -2451,7 +2455,10 @@ document.addEventListener("DOMContentLoaded", async function () {
         txt += `Valor dos Itens: R$ ${moedaWA(total)}\n`;
         if(cupomAplicado.codigo) { txt += `Cupom: ${cupomAplicado.codigo}\n`; txt += `Desconto: -R$ ${moedaWA(cupomAplicado.desconto)}\n`; }
         txt += `*Total Final: R$ ${moedaWA(totalLiquido)}*\n\n`;
-        txt += `- *Informações:*\nNome: ${nm}\nNúmero: ${validarEFormatarTelefone(tel)}\nData: ${dataFormatada}\nHorário: ${hr.substring(0,5)}\nPagamento: ${formatarPagamentoCliente(pag, modalidadeCredito)}\n`;
+        const telMsg = (() => { let n = String(tel).replace(/\D/g, ''); if (n.length > 11 && n.startsWith('55')) n = n.slice(2); if (n.length === 11) return `(${n.slice(0,2)}) ${n.slice(2,7)}-${n.slice(7)}`; if (n.length === 10) return `(${n.slice(0,2)}) ${n.slice(2,6)}-${n.slice(6)}`; if (n.length === 9) return `${n.slice(0,5)}-${n.slice(5)}`; return tel; })();
+        txt += `- *Informações:*\nNome: ${nm}\nNúmero: ${telMsg}\nData: ${dataFormatada}\nHorário: ${hr.substring(0,5)}\nPagamento: ${formatarPagamentoCliente(pag, modalidadeCredito)}\n`;
+        // Pix: a chave certa vai na mensagem (o botão "Copiar chave Pix" do WhatsApp passa a copiar ela).
+        if (/pix/i.test(String(pag)) && String(window.__textosCardapio.chavePix || '').trim()) txt += `Chave Pix: ${String(window.__textosCardapio.chavePix).trim()}\n`;
         if(obs) txt += `Observações: ${obs}\n`;
 
         const dadosPedido = {

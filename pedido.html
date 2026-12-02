@@ -463,6 +463,12 @@
         .quantidade-input-group input[type="number"], .resumo-item-input-group input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
         .quantidade-input-group input[type="number"]::-webkit-inner-spin-button, .quantidade-input-group input[type="number"]::-webkit-outer-spin-button,
         .resumo-item-input-group input[type="number"]::-webkit-inner-spin-button, .resumo-item-input-group input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+        /* 2026-12-02: no iPhone o campo de data (e de horário) ficava mais alto e passava da borda.
+           Todos os campos do pedido com a mesma largura e altura. */
+        html body #form-pedido input:not([type="checkbox"]):not([type="radio"]), html body #form-pedido select { box-sizing: border-box !important; width: 100% !important; max-width: 100% !important; min-width: 0 !important; height: 46px !important; min-height: 46px !important; }
+        html body #form-pedido input[type="date"], html body #form-pedido input[type="time"] { -webkit-appearance: none !important; appearance: none !important; line-height: normal !important; text-align: left !important; background: #fff; color: var(--text-dark, #1D2814); padding: 0 12px !important; }
+        html body #form-pedido input[type="date"]::-webkit-date-and-time-value, html body #form-pedido input[type="time"]::-webkit-date-and-time-value { text-align: left; margin: 0; min-height: 1.2em; }
+        html body #form-pedido input[type="date"]::-webkit-calendar-picker-indicator { opacity: .6; }
         /* barra do pedido */
         #fixed-summary { padding: 10px 14px 10px 10px; }
         #fixed-summary .summary-content { gap: 12px; }
@@ -658,6 +664,6 @@
         </div>
     </div>
 
-    <script type="module" src="script-cardapio.js?v=20261202-cartoes-13"></script>
+    <script type="module" src="script-cardapio.js?v=20261202-pix-1"></script>
 </body>
 </html>
