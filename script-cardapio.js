@@ -265,6 +265,24 @@ function aplicarTemaSite(t) {
             r.push(`body { background: ${fundo} !important; background-attachment: fixed !important; }`);
         } else root.style.setProperty('--bg-color', fundo);
     }
+    // 2026-12-08: fundo com imagem (cobre a tela, sem repetir) e véu translúcido por cima,
+    // na página inicial (bgImg) e no cardápio (bgImgCardapio).
+    {
+        const pre = ehCardapio ? 'C' : '';
+        const img = ehCardapio ? t.bgImgCardapio : t.bgImg;
+        if (t['bgModo' + pre] === 'imagem' && img && img !== '__sem__') {
+            const veu = Math.max(0, Math.min(90, Number(t['bgVeu' + pre] ?? 40))) / 100;
+            const corV = String(t['bgVeuCor' + pre] || '#F4E6CB');
+            const hex = corV.replace('#', '');
+            const h = hex.length === 3 ? hex.split('').map(x => x + x).join('') : hex.padEnd(6, '0');
+            const rgba = `rgba(${parseInt(h.slice(0, 2), 16)}, ${parseInt(h.slice(2, 4), 16)}, ${parseInt(h.slice(4, 6), 16)}, ${veu})`;
+            r.push(`body { background: transparent !important; } html { background: ${corV}; }`);
+            // Encaixe: cobrir a tela | repetir como padrão (azulejo) | ajustar à largura.
+            const enc = String(t['bgEncaixe' + pre] || 'cobrir');
+            const pos = enc === 'repetir' ? '0 0 / min(420px, 55vw) auto repeat' : enc === 'largura' ? 'top center / 100% auto no-repeat' : 'center / cover no-repeat';
+            r.push(`body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: linear-gradient(${rgba}, ${rgba}), url('${String(img).replace(/'/g, "%27")}') ${pos}; background-color: ${corV}; }`);
+        }
+    }
     // Cores gerais com degradê: a variável usa a primeira cor do degradê.
     const corSolida = v => ehDegrade(v) ? primeiraCor(v) : v;
     if (t.card) root.style.setProperty('--card-bg', corSolida(t.card)); else root.style.removeProperty('--card-bg');
@@ -435,7 +453,7 @@ async function resolverImagemTema(valor) {
     } catch (e) { return ''; }
 }
 async function resolverImagensTema(t) {
-    const campos = ['logoPrincipal', 'logoMenu', 'imgTopo', 'imgRodape', 'logoRodape', 'imgQuemSomos', 'imgTopoCardapio', 'imgRodapeCardapio', 'logoMenuCardapio'];
+    const campos = ['logoPrincipal', 'logoMenu', 'imgTopo', 'imgRodape', 'logoRodape', 'imgQuemSomos', 'imgTopoCardapio', 'imgRodapeCardapio', 'logoMenuCardapio', 'bgImg', 'bgImgCardapio'];
     const valores = await Promise.all(campos.map(k => resolverImagemTema(t[k])));
     const out = { ...t };
     campos.forEach((k, i) => { out[k] = valores[i]; });
@@ -587,10 +605,34 @@ async function descobrirCardapioAtual() {
             return l;
         });
         doBanco.catch(() => {});
-        const lista = Array.isArray(guardada) ? guardada : await doBanco;
+        // 2026-12-09: espera a lista do banco por até 2,5 s (pausar um cardápio vale na hora);
+        // se demorar, usa a guardada e, se a do banco vier diferente, recarrega a página uma vez.
+        const espera = new Promise(r => setTimeout(() => r(null), Array.isArray(guardada) ? 2500 : 15000));
+        let lista = await Promise.race([doBanco.catch(() => null), espera]);
+        if (!Array.isArray(lista)) {
+            lista = Array.isArray(guardada) ? guardada : [];
+            doBanco.then(l => {
+                if (JSON.stringify(l) !== JSON.stringify(guardada) && !sessionStorage.getItem('favu_recarregou_cardapios')) {
+                    try { sessionStorage.setItem('favu_recarregou_cardapios', '1'); } catch (e) {}
+                    location.reload();
+                }
+            }).catch(() => {});
+        }
         window.__cardapiosExistentes = new Set(['padrao', ...lista.map(c => c && c.id).filter(Boolean)]);
         const achado = pedido && pedido !== 'padrao' ? lista.find(c => c && c.id === pedido && c.ativo !== false) : null;
         if (achado) window.__cardapioAtual = { id: achado.id, nome: achado.nome || achado.id };
+        // 2026-12-08: o cardápio padrão também pode ser pausado no painel.
+        window.__padraoPausado = !!lista.find(c => c && c.id === 'padrao' && c.ativo === false);
+        // Cardápio pausado, oculto ou inexistente: avisa que está fora do ar e mostra os disponíveis.
+        const foraDoAr = (pedido && pedido !== 'padrao') ? !achado : window.__padraoPausado;
+        if (foraDoAr) {
+            const disp = [
+                ...(window.__padraoPausado ? [] : [{ id: 'padrao', nome: (lista.find(c => c && c.id === 'padrao') || {}).nome || 'Cardápio' }]),
+                ...lista.filter(c => c && c.id && c.id !== 'padrao' && c.ativo !== false)
+            ];
+            window.__cardapioForaDoAr = true;
+            mostrarCardapioForaDoAr(disp);
+        }
     } catch (e) {}
     if (!pedido || pedido === 'padrao') return;
     // Os links internos continuam neste cardápio.
@@ -603,12 +645,17 @@ async function descobrirCardapioAtual() {
 }
 // 2026-10-15: cada categoria pertence a UM cardápio (sem o campo = padrão).
 // Proteção: cardápio que não existe (ou vazio) = padrão, para a categoria nunca sumir.
-function cardapioDaCategoria(c) {
-    const id = Array.isArray(c.cardapios) && c.cardapios.length ? c.cardapios[0] : 'padrao';
+// 2026-12-08: o cardápio inclui as categorias. Uma categoria pode estar em vários cardápios
+// (campo "cardapios" com a lista). Sem o campo = cardápio padrão (como antes). Lista vazia = em nenhum.
+function cardapiosDaCategoria(c) {
+    if (!Array.isArray(c.cardapios)) return ['padrao'];
+    if (!c.cardapios.length) return [];
     const existentes = window.__cardapiosExistentes;
-    return !existentes || existentes.has(id) ? id : 'padrao';
+    const validos = existentes ? c.cardapios.filter(id => existentes.has(id)) : c.cardapios;
+    return validos.length ? validos : ['padrao'];
 }
-function categoriaNoCardapioAtual(c) { return cardapioDaCategoria(c) === window.__cardapioAtual.id; }
+function cardapioDaCategoria(c) { return cardapiosDaCategoria(c)[0] || ''; }
+function categoriaNoCardapioAtual(c) { if (window.__cardapioAtual.id === 'padrao' && window.__padraoPausado) return false; return cardapiosDaCategoria(c).includes(window.__cardapioAtual.id); }
 
 
 // =====================================================================
@@ -681,7 +728,7 @@ function snapRestFs(docs) {
     return { docs: lista, empty: !lista.length, size: lista.length, forEach: fn => lista.forEach(fn) };
 }
 // 2026-11-20: os itens vêm sem as fotos (as fotos guardadas no banco somavam 16 MB).
-const MASCARA_PRODUTOS = '&mask.fieldPaths=nome&mask.fieldPaths=categoria&mask.fieldPaths=categoriaAnterior&mask.fieldPaths=min&mask.fieldPaths=minimo&mask.fieldPaths=minimoExigido&mask.fieldPaths=descricaoItem&mask.fieldPaths=descricaoPopup&mask.fieldPaths=descricaoResumo&mask.fieldPaths=ativo&mask.fieldPaths=tamanho&mask.fieldPaths=preco&mask.fieldPaths=ordem&mask.fieldPaths=cardapio&mask.fieldPaths=cardapios&mask.fieldPaths=peso&mask.fieldPaths=unidade&mask.fieldPaths=visivel&mask.fieldPaths=oculto&mask.fieldPaths=destaque&mask.fieldPaths=temFoto';
+const MASCARA_PRODUTOS = '&mask.fieldPaths=nome&mask.fieldPaths=categoria&mask.fieldPaths=categorias&mask.fieldPaths=categoriaAnterior&mask.fieldPaths=min&mask.fieldPaths=minimo&mask.fieldPaths=minimoExigido&mask.fieldPaths=descricaoItem&mask.fieldPaths=descricaoPopup&mask.fieldPaths=descricaoResumo&mask.fieldPaths=ativo&mask.fieldPaths=tamanho&mask.fieldPaths=preco&mask.fieldPaths=ordem&mask.fieldPaths=cardapio&mask.fieldPaths=cardapios&mask.fieldPaths=peso&mask.fieldPaths=unidade&mask.fieldPaths=visivel&mask.fieldPaths=oculto&mask.fieldPaths=destaque&mask.fieldPaths=temFoto';
 async function colecaoRestFs(nome) {
     const docs = []; let token = '';
     const mascara = nome === 'produtos' ? MASCARA_PRODUTOS : '';
@@ -763,7 +810,8 @@ async function obterMiniFoto(id) {
     let imgs = imagensDoProduto(p);
     if (!imgs.length) {
         let snap = null;
-        try { snap = await docRestFs('produtos', id); } catch (e) { try { snap = await getDoc(doc(db, 'produtos', id)); } catch (e2) {} }
+        const idDoc = p.idFirebase || id;
+        try { snap = await docRestFs('produtos', idDoc); } catch (e) { try { snap = await getDoc(doc(db, 'produtos', idDoc)); } catch (e2) {} }
         const d = snap && snap.exists() ? snap.data() : {};
         p.imagensUrls = Array.isArray(d.imagensUrls) ? d.imagensUrls : []; p.imagemUrl = d.imagemUrl || '';
         imgs = imagensDoProduto(p);
@@ -795,7 +843,7 @@ window.observarMiniFotos = function() {
     }), { rootMargin: '250px' });
     resto.forEach(el => observadorMini.observe(el));
 };
-const CHAVE_CACHE_MENU = 'favu_menu_cache_v1';
+const CHAVE_CACHE_MENU = 'favu_menu_cache_v2';
 function serializarMenu([cat, prod]) {
     const lista = snap => (snap.docs || []).map(d => ({ id: d.id, d: d.data() }));
     return { cat: lista(cat), prod: lista(prod) };
@@ -1208,16 +1256,16 @@ document.addEventListener("DOMContentLoaded", async function () {
             const itensAgrupados = {};
 
             querySnapshot.forEach((doc) => {
-                const item = { idFirebase: doc.id, ...doc.data() };
-                const nomeCategoria = item.categoria || 'Geral';
-                
-                if (!categoriasAtivas.includes(nomeCategoria)) return; 
+              const dados = doc.data();
+              // 2026-12-08: a categoria inclui os produtos. Um produto pode estar em várias
+              // categorias (campo "categorias"); sem o campo, vale a "categoria" de antes.
+              const listaCats = Array.isArray(dados.categorias) ? dados.categorias : [dados.categoria || 'Geral'];
+              listaCats.filter(c => categoriasAtivas.includes(c)).forEach((nomeCategoria, posicao) => {
+                const item = { idFirebase: doc.id, ...dados, categoria: nomeCategoria };
 
-                // ID único do produto no cardápio.
-                // Antes o ID era gerado por nome + tamanho. Quando existiam produtos com o mesmo
-                // nome/tamanho, o botão atualizava outro input com o mesmo data-item-id: o item entrava
-                // no resumo, mas a caixinha visual clicada continuava zerada.
-                item.id = doc.id;
+                // ID único do produto no cardápio (o mesmo produto em outra categoria ganha um ID próprio
+                // na tela; o pedido guarda sempre o ID do produto).
+                item.id = posicao === 0 ? doc.id : `${doc.id}--${posicao}`;
                 bancoDeProdutos[item.id] = item; 
 
                 if (!configCategorias[nomeCategoria]) {
@@ -1230,6 +1278,7 @@ document.addEventListener("DOMContentLoaded", async function () {
 
                 if (!itensAgrupados[nomeCategoria]) itensAgrupados[nomeCategoria] = [];
                 itensAgrupados[nomeCategoria].push(item);
+              });
             });
 
             clearTimeout(window.__timerLentidao);
@@ -1573,7 +1622,7 @@ document.addEventListener("DOMContentLoaded", async function () {
             // A foto vem do banco só agora, quando o cliente pede para ver.
             const carrossel = document.getElementById('item-imagem-carousel');
             if (carrossel) { carrossel.style.display = 'block'; carrossel.classList.add('foto-carregando'); }
-            const idFoto = itemInfo.id || itemId;
+            const idFoto = itemInfo.idFirebase || itemInfo.id || itemId;
             window.__fotoPedida = idFoto;
             docRestFs('produtos', idFoto).catch(() => getDoc(doc(db, 'produtos', idFoto))).then(snap => {
                 const d = snap && snap.exists() ? snap.data() : {};
@@ -2029,7 +2078,7 @@ document.addEventListener("DOMContentLoaded", async function () {
                 if (statusCupomCliente === 'inativo') {
                     cupomMessage.innerHTML = '<span class="cupom-error">Cupom inativo.</span>';
                     cupomAplicado = { codigo: null, desconto: 0, mensagem: '' };
-                } else if (dadosCupom.dataValidade && new Date() > new Date(dadosCupom.dataValidade)) {
+                } else if (dadosCupom.dataValidade && new Date() > fimValidadeCupomCliente(dadosCupom.dataValidade)) {
                     cupomMessage.innerHTML = '<span class="cupom-error">Cupom expirado.</span>';
                     cupomAplicado = { codigo: null, desconto: 0, mensagem: '' };
                 } else if (isCupomEsgotadoCliente(dadosCupom)) {
@@ -2068,7 +2117,21 @@ document.addEventListener("DOMContentLoaded", async function () {
     }
 
     function gerarIdPedido() { return `PED-${new Date().toISOString().slice(0,10).replace(/-/g, "")}${new Date().toTimeString().slice(0,8).replace(/:/g, "")}`; }
-    function validarEFormatarTelefone(telefone) { const n = telefone.replace(/\D/g, ''); return n.length >= 10 ? '55' + n : '5581' + n; }
+    function validarEFormatarTelefone(telefone) {
+        let n = String(telefone || '').replace(/\D/g, '');
+        if (n.startsWith('00')) n = n.slice(2);
+        if (/^55\d{10,11}$/.test(n)) return n;          // já veio com +55
+        if (n.length >= 10) return '55' + n.replace(/^0/, '');
+        return '5581' + n;
+    }
+    // Nome do cliente sempre com a primeira letra de cada nome maiúscula (ex.: "Guilherme Gomes").
+    function nomeProprioCliente(s) {
+        const minus = new Set(['de', 'da', 'do', 'das', 'dos', 'e', 'di', 'du', 'del']);
+        const t = String(s || '').trim().replace(/\s+/g, ' ');
+        if (!t) return '';
+        return t.toLocaleLowerCase('pt-BR').split(' ').map((w, i) => (i > 0 && minus.has(w)) ? w
+            : w.replace(/(^|[-'’])(\p{L})/gu, (m, a, b) => a + b.toLocaleUpperCase('pt-BR'))).join(' ');
+    }
 
     function escaparSeletorCss(value) {
         const texto = String(value || '');
@@ -2372,7 +2435,7 @@ document.addEventListener("DOMContentLoaded", async function () {
                 const produtoBanco = bancoDeProdutos[produtoIdItem] || {};
                 const precoUnit = Math.round(p * 100) / 100;
                 itensCongelados.push({
-                    produtoId: produtoIdItem,
+                    produtoId: produtoBanco.idFirebase || produtoIdItem,
                     nome: String(desc || produtoBanco.nome || '').trim(),
                     categoria: produtoBanco.categoria || grp || 'Geral',
                     tamanho: produtoBanco.tamanho || '',
@@ -2399,7 +2462,7 @@ document.addEventListener("DOMContentLoaded", async function () {
             txt += `\n`;
         }
         
-        const nm = document.getElementById("nome").value;
+        const nm = nomeProprioCliente(document.getElementById("nome").value);
         const tel = document.getElementById("telefone").value;
         const dt = document.getElementById("data").value;
         const hrInput = document.getElementById("horario");
@@ -2512,3 +2575,197 @@ document.addEventListener("DOMContentLoaded", async function () {
     // Inicia o cardápio!
     iniciarCardapio();
 });
+
+// 2026-12-09: tela "Cardápio fora do ar" (no visual do site), com os cardápios disponíveis agora.
+function mostrarCardapioForaDoAr(disp) {
+    const esc = v => String(v ?? '').replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+    const pagina = location.pathname.split('/').pop() || 'pedido.html';
+    const montar = () => {
+        if (document.getElementById('favu-fora-do-ar')) return;
+        const el = document.createElement('div');
+        el.id = 'favu-fora-do-ar';
+        el.innerHTML = `<div class="fda-card">
+            <img src="images/favu.png" alt="FAVU" class="fda-logo" onerror="this.style.display='none'">
+            <h1>Cardápio fora do ar</h1>
+            <p>Este cardápio não está disponível no momento.${disp.length ? ' Veja o que está disponível agora:' : ''}</p>
+            <div class="fda-lista">${disp.map(c => `<a class="fda-bt" href="${esc(c.id === 'padrao' ? pagina : `${pagina}?menu=${encodeURIComponent(c.id)}`)}">${esc(c.nome || 'Cardápio')}</a>`).join('')}</div>
+            <a class="fda-inicio" href="./">Voltar ao início</a>
+        </div>`;
+        const st = document.createElement('style');
+        st.textContent = `#favu-fora-do-ar{position:fixed;inset:0;z-index:99999;background:var(--bg-color,#F4E6CB);display:flex;align-items:center;justify-content:center;padding:24px;overflow:auto;font-family:inherit}
+        #favu-fora-do-ar .fda-card{background:var(--card-bg,#FFF5EB);border-radius:var(--border-radius,16px);box-shadow:var(--shadow,0 4px 15px rgba(29,40,20,.08));padding:32px 26px;max-width:460px;width:100%;text-align:center;color:var(--text-dark,#1D2814)}
+        #favu-fora-do-ar .fda-logo{width:120px;margin:0 auto 14px;display:block}
+        #favu-fora-do-ar h1{font-family:'Cocogoose','Basic Choice',sans-serif;color:var(--accent-orange,#E09F41);font-size:26px;margin:0 0 10px;text-transform:uppercase;letter-spacing:.02em}
+        #favu-fora-do-ar p{margin:0 0 20px;font-size:16px;line-height:1.45;color:var(--text-light,#46493A)}
+        #favu-fora-do-ar .fda-lista{display:flex;flex-direction:column;gap:10px}
+        #favu-fora-do-ar .fda-bt{display:block;padding:14px 18px;border-radius:999px;background:var(--accent-orange,#E09F41);color:#fff;font-weight:700;text-decoration:none;font-size:16px}
+        #favu-fora-do-ar .fda-inicio{display:inline-block;margin-top:18px;color:var(--text-dark,#1D2814);font-weight:600;font-size:14.5px}
+        body.fda-aberto{overflow:hidden}`;
+        document.head.appendChild(st);
+        document.body.appendChild(el);
+        document.body.classList.add('fda-aberto');
+    };
+    if (document.body) montar(); else document.addEventListener('DOMContentLoaded', montar);
+}
+
+
+// Lista do campo de seleção (forma de pagamento) no visual do site — igual ao painel.
+// =====================================================================
+// CAMPOS DE SELEÇÃO NO PADRÃO DO PAINEL (2026-12-09)
+// A lista que abre ao tocar num <select> passa a ser desenhada pelo painel
+// (no computador, logo abaixo do campo; no celular, uma janela que sobe de baixo),
+// em vez da lista do sistema do aparelho. O <select> continua sendo o mesmo:
+// valor, eventos "change" e tudo o que já funcionava seguem iguais.
+// =====================================================================
+(function() {
+    const st = document.createElement('style');
+    st.textContent = `.rd-dd{position:fixed;z-index:100000;background:var(--card-bg,#FFF5EB);border:1px solid rgba(29,40,20,.12);border-radius:16px;box-shadow:0 14px 34px rgba(29,40,20,.18);padding:6px;font-family:var(--font-numbers, Arial, Helvetica, sans-serif);color:var(--text-dark,#1D2814);display:flex;flex-direction:column}
+    .rd-dd-lista{overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:2px;max-height:320px}
+    .rd-dd-op{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;border-radius:12px;font-size:15px;cursor:pointer;user-select:none}
+    .rd-dd-op:hover,.rd-dd-op.foco{background:rgba(224,159,65,.12)}
+    .rd-dd-op.sel{background:rgba(224,159,65,.2);font-weight:700}
+    .rd-dd-ok{color:var(--accent-orange,#E09F41);font-weight:800}
+    .rd-dd-op.off{opacity:.4;cursor:default}
+    .rd-dd.folha{left:0!important;right:0;bottom:0;top:auto!important;width:auto!important;border-radius:22px 22px 0 0;max-height:78vh;padding:6px 12px calc(16px + env(safe-area-inset-bottom))}
+    .rd-dd.folha .rd-dd-lista{max-height:none}
+    .rd-dd-cab{display:flex;align-items:center;justify-content:space-between;padding:12px 6px;border-bottom:1px solid rgba(29,40,20,.1);margin-bottom:6px}
+    .rd-dd-cab b{font-size:17px}
+    .rd-dd-x{width:38px;height:38px;border-radius:12px;border:1px solid rgba(29,40,20,.15);background:#fff;font-size:20px;color:inherit;cursor:pointer}
+    .rd-dd-fundo{position:fixed;inset:0;z-index:99999;background:rgba(29,40,20,.35)}
+    .rd-dd-busca{padding:4px 4px 8px}.rd-dd-busca input{width:100%;height:42px;border:1px solid rgba(29,40,20,.15);border-radius:12px;padding:0 12px;font:inherit}`;
+    document.head.appendChild(st);
+    const pular = s => !s || s.multiple || s.size > 1 || s.disabled || s.dataset.nativo !== undefined ;
+    const norm = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+    let dd = null, fundo = null, atual = null, foco = -1;
+    function rotulo(s) {
+        const id = s.id && document.querySelector(`label[for="${CSS.escape(s.id)}"]`);
+        if (id) return id.textContent.trim();
+        const box = s.closest('.rd-fi, .form-group, .rd-nt-c, .site-campo, div');
+        const l = box && box.querySelector('label');
+        return (l && l.textContent.trim().replace(/\s+/g, ' ')) || s.getAttribute('aria-label') || 'Escolha uma opção';
+    }
+    function fechar(devolverFoco) {
+        if (!dd) return;
+        dd.remove(); fundo?.remove(); dd = fundo = null;
+        document.body.classList.remove('rd-dd-aberto');
+        const s = atual; atual = null; foco = -1;
+        if (devolverFoco && s) try { s.focus({ preventScroll: true }); } catch (e) {}
+        window.removeEventListener('resize', aoMudar); document.removeEventListener('scroll', aoRolar, true);
+    }
+    const aoMudar = () => fechar(false);
+    const aoRolar = e => { if (dd && !dd.contains(e.target)) fechar(false); };
+    function escolher(i) {
+        const s = atual; if (!s) return;
+        const o = s.options[i]; if (!o || o.disabled) return;
+        const mudou = s.selectedIndex !== i;
+        s.selectedIndex = i;
+        fechar(true);
+        if (mudou) { s.dispatchEvent(new Event('input', { bubbles: true })); s.dispatchEvent(new Event('change', { bubbles: true })); }
+    }
+    function itensVisiveis() { return dd ? [...dd.querySelectorAll('.rd-dd-op:not(.off):not([hidden])')] : []; }
+    function marcar(n) {
+        const its = itensVisiveis(); if (!its.length) return;
+        foco = Math.max(0, Math.min(its.length - 1, n));
+        its.forEach((el, k) => el.classList.toggle('foco', k === foco));
+        its[foco].scrollIntoView({ block: 'nearest' });
+    }
+    function abrir(s) {
+        if (atual === s) return fechar(true);
+        fechar(false);
+        atual = s;
+        const celular = window.innerWidth <= 640;
+        const esc = v => String(v ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+        let html = '', grupo = null;
+        [...s.options].forEach((o, i) => {
+            const g = o.parentElement.tagName === 'OPTGROUP' ? o.parentElement : null;
+            if (g !== grupo) { grupo = g; if (g) html += `<div class="rd-dd-grp">${esc(g.label)}</div>`; }
+            if (o.hidden) return;
+            const sel = i === s.selectedIndex;
+            html += `<div class="rd-dd-op ${sel ? 'sel' : ''} ${o.disabled ? 'off' : ''}" role="option" aria-selected="${sel}" data-i="${i}"><span>${esc(o.textContent.trim() || '—')}</span>${sel ? '<span class="rd-dd-ok">✓</span>' : ''}</div>`;
+        });
+        const muitos = false;
+        dd = document.createElement('div');
+        dd.className = `rd-dd ${celular ? 'folha' : ''}`;
+        dd.setAttribute('role', 'listbox');
+        dd.innerHTML = `${celular ? `<div class="rd-dd-cab"><b>${esc(rotulo(s))}</b><button type="button" class="rd-dd-x" aria-label="Fechar">&times;</button></div>` : ''}
+            ${muitos ? '<div class="rd-dd-busca"><input type="search" placeholder="Buscar..." autocomplete="off"></div>' : ''}
+            <div class="rd-dd-lista">${html}</div>`;
+        if (celular) { fundo = document.createElement('div'); fundo.className = 'rd-dd-fundo'; fundo.onclick = () => fechar(true); document.body.appendChild(fundo); }
+        document.body.appendChild(dd);
+        document.body.classList.add('rd-dd-aberto');
+        if (!celular) {
+            const r = s.getBoundingClientRect();
+            const larg = Math.min(Math.max(r.width, 200), Math.max(260, r.width), window.innerWidth - 16);
+            const baixo = window.innerHeight - r.bottom - 12, cima = r.top - 12;
+            const maxH = Math.min(340, Math.max(baixo, cima));
+            dd.style.width = `${larg}px`;
+            dd.style.left = `${Math.min(Math.max(8, r.left), window.innerWidth - larg - 8)}px`;
+            dd.querySelector('.rd-dd-lista').style.maxHeight = `${maxH - (muitos ? 52 : 0)}px`;
+            if (baixo >= Math.min(220, dd.offsetHeight) || baixo >= cima) dd.style.top = `${r.bottom + 6}px`;
+            else dd.style.top = `${Math.max(8, r.top - 6 - dd.offsetHeight)}px`;
+        }
+        dd.addEventListener('mousedown', e => { if (!e.target.closest('input')) e.preventDefault(); });
+        dd.addEventListener('click', e => {
+            if (e.target.closest('.rd-dd-x')) return fechar(true);
+            const op = e.target.closest('.rd-dd-op'); if (op && !op.classList.contains('off')) escolher(Number(op.dataset.i));
+        });
+        const busca = dd.querySelector('.rd-dd-busca input');
+        if (busca) {
+            busca.addEventListener('input', () => { const q = norm(busca.value); dd.querySelectorAll('.rd-dd-op').forEach(el => { el.hidden = !!q && !norm(el.textContent).includes(q); }); marcar(0); });
+            if (!celular) setTimeout(() => busca.focus({ preventScroll: true }), 0);
+        }
+        const selEl = dd.querySelector('.rd-dd-op.sel');
+        if (selEl) { const lista = dd.querySelector('.rd-dd-lista'); lista.scrollTop = Math.max(0, selEl.offsetTop - lista.clientHeight / 2 + selEl.offsetHeight / 2); foco = itensVisiveis().indexOf(selEl); }
+        window.addEventListener('resize', aoMudar); document.addEventListener('scroll', aoRolar, true);
+    }
+    // mouse (computador)
+    document.addEventListener('mousedown', e => {
+        const s = e.target.closest && e.target.closest('select');
+        if (s && !pular(s) && e.button === 0) { e.preventDefault(); try { s.focus({ preventScroll: true }); } catch (er) {} abrir(s); return; }
+        if (dd && !dd.contains(e.target)) fechar(false);
+    }, true);
+    // toque (celular/tablet): abre no "toque", não quando a pessoa está rolando a tela
+    let toque = null;
+    document.addEventListener('touchstart', e => {
+        const s = e.target.closest && e.target.closest('select');
+        toque = s && !pular(s) ? { s, x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
+        if (dd && !dd.contains(e.target) && !s) fechar(false);
+    }, { capture: true, passive: true });
+    document.addEventListener('touchend', e => {
+        if (!toque) return;
+        const s = toque.s; toque = null;
+        e.preventDefault();
+        abrir(s);
+    }, { capture: true, passive: false });
+    document.addEventListener('touchmove', e => { if (toque) { const t = e.touches[0]; if (Math.hypot(t.clientX - toque.x, t.clientY - toque.y) > 10) toque = null; } }, { capture: true, passive: true });
+    // teclado
+    document.addEventListener('keydown', e => {
+        if (dd) {
+            if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); return fechar(true); }
+            if (e.key === 'ArrowDown') { e.preventDefault(); return marcar(foco + 1); }
+            if (e.key === 'ArrowUp') { e.preventDefault(); return marcar(foco - 1); }
+            if (e.key === 'Enter') { e.preventDefault(); const el = itensVisiveis()[foco]; if (el) escolher(Number(el.dataset.i)); return; }
+            if (e.key === 'Tab') return fechar(false);
+            if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !(e.target instanceof HTMLInputElement)) {
+                // digitar as primeiras letras pula para a opção
+                const agora = Date.now(); window.__rdDdTxt = (agora - (window.__rdDdT || 0) < 800 ? (window.__rdDdTxt || '') : '') + norm(e.key); window.__rdDdT = agora;
+                const its = itensVisiveis(); const k = its.findIndex(el => norm(el.textContent).trim().startsWith(window.__rdDdTxt));
+                if (k >= 0) { e.preventDefault(); marcar(k); }
+            }
+            return;
+        }
+        const s = e.target; if (!(s instanceof HTMLSelectElement) || pular(s)) return;
+        if (e.key === ' ' || e.key === 'Enter' || (e.altKey && e.key === 'ArrowDown') || e.key === 'F4') { e.preventDefault(); abrir(s); }
+    }, true);
+    window.fecharListaSelectSite = () => fechar(false);
+})();
+
+// Cupom vale até o fim do dia da validade, no horário local (antes, "2026-12-09"
+// era lido como meia-noite UTC e o cupom vencia às 21h do dia anterior).
+function fimValidadeCupomCliente(raw) {
+    const m = typeof raw === 'string' && raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    const d = m ? new Date(+m[1], +m[2] - 1, +m[3]) : (raw && raw.toDate ? raw.toDate() : new Date(raw));
+    if (isNaN(d.getTime())) return new Date(8640000000000000);
+    d.setHours(23, 59, 59, 999);
+    return d;
+}

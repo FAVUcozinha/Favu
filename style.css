@@ -394,3 +394,23 @@ footer {
         opacity: 0.6; 
     }
 }
+/* 2026-12-09: TABLET — o espaço que sobra fica no topo (logo), não embaixo do carrossel.
+   Carrossel com fotos maiores e uma linha de respiro entre os botões e as fotos. */
+@media (min-width: 641px) and (max-width: 1023px) {
+    body { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; justify-content: flex-start; }
+    .hero { flex: 1 0 auto; display: flex; align-items: center; justify-content: center; padding: 24px 0 16px; }
+    .links-section { padding: 0 0 36px; flex-shrink: 0; }
+    .gallery-section { padding: 0 0 18px; flex-shrink: 0; }
+    .slide-item { width: clamp(220px, 30vw, 320px); height: clamp(220px, 30vw, 320px); }
+    footer { margin-top: 0; flex-shrink: 0; }
+}
+/* Tablet grande em pé (iPad Pro): mesmo visual do tablet. */
+@media (min-width: 1024px) and (max-width: 1366px) and (orientation: portrait) {
+    .grid-links { grid-template-columns: repeat(2, 1fr); max-width: 900px; gap: 16px; }
+    .clean-card { padding: 18px 20px; gap: 16px; border-radius: 14px; }
+    .clean-card .card-icon { font-size: 1.8rem; }
+    .clean-card .card-info h3 { font-size: 1.6rem; }
+    .clean-card .card-info p { font-size: 0.95rem; white-space: normal; }
+    .links-section { margin-bottom: 36px; }
+    .slide-item { width: clamp(260px, 28vw, 360px); height: clamp(260px, 28vw, 360px); }
+}
