@@ -116,24 +116,6 @@ function aplicarTemaSite(t) {
             r.push(`body { background: ${fundo} !important; background-attachment: fixed !important; }`);
         } else root.style.setProperty('--bg-color', fundo);
     }
-    // 2026-12-08: fundo com imagem (cobre a tela, sem repetir) e véu translúcido por cima,
-    // na página inicial (bgImg) e no cardápio (bgImgCardapio).
-    {
-        const pre = ehCardapio ? 'C' : '';
-        const img = ehCardapio ? t.bgImgCardapio : t.bgImg;
-        if (t['bgModo' + pre] === 'imagem' && img && img !== '__sem__') {
-            const veu = Math.max(0, Math.min(90, Number(t['bgVeu' + pre] ?? 40))) / 100;
-            const corV = String(t['bgVeuCor' + pre] || '#F4E6CB');
-            const hex = corV.replace('#', '');
-            const h = hex.length === 3 ? hex.split('').map(x => x + x).join('') : hex.padEnd(6, '0');
-            const rgba = `rgba(${parseInt(h.slice(0, 2), 16)}, ${parseInt(h.slice(2, 4), 16)}, ${parseInt(h.slice(4, 6), 16)}, ${veu})`;
-            r.push(`body { background: transparent !important; } html { background: ${corV}; }`);
-            // Encaixe: cobrir a tela | repetir como padrão (azulejo) | ajustar à largura.
-            const enc = String(t['bgEncaixe' + pre] || 'cobrir');
-            const pos = enc === 'repetir' ? '0 0 / min(420px, 55vw) auto repeat' : enc === 'largura' ? 'top center / 100% auto no-repeat' : 'center / cover no-repeat';
-            r.push(`body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: linear-gradient(${rgba}, ${rgba}), url('${String(img).replace(/'/g, "%27")}') ${pos}; background-color: ${corV}; }`);
-        }
-    }
     // Cores gerais com degradê: a variável usa a primeira cor do degradê.
     const corSolida = v => ehDegrade(v) ? primeiraCor(v) : v;
     if (t.card) root.style.setProperty('--card-bg', corSolida(t.card)); else root.style.removeProperty('--card-bg');
@@ -288,7 +270,7 @@ async function resolverImagemTema(valor) {
     } catch (e) { return ''; }
 }
 async function resolverImagensTema(t) {
-    const campos = ['logoPrincipal', 'logoMenu', 'imgTopo', 'imgRodape', 'logoRodape', 'imgQuemSomos', 'imgTopoCardapio', 'imgRodapeCardapio', 'logoMenuCardapio', 'bgImg', 'bgImgCardapio'];
+    const campos = ['logoPrincipal', 'logoMenu', 'imgTopo', 'imgRodape', 'logoRodape', 'imgQuemSomos', 'imgTopoCardapio', 'imgRodapeCardapio', 'logoMenuCardapio'];
     const valores = await Promise.all(campos.map(k => resolverImagemTema(t[k])));
     const out = { ...t };
     campos.forEach((k, i) => { out[k] = valores[i]; });
@@ -328,13 +310,7 @@ function linkSiteHtml(item, classe, conteudo) {
     const clique = a.abreQuemSomos ? ' onclick="event.preventDefault(); window.openAboutModal && window.openAboutModal();"' : '';
     return `<a href="${escSite(a.href)}" class="${classe}"${alvo}${clique}>${conteudo}</a>`;
 }
-// 2026-12-09: botão que leva a um cardápio pausado/oculto não aparece para o cliente.
-function cardapioDoBotaoSite(i) {
-    if (!i || i.acao !== 'cardapio') return null;
-    const m = String(i.link || '').match(/[?&]menu=([^&#]+)/);
-    return m ? decodeURIComponent(m[1]).toLowerCase() : (i.cardapio || 'padrao');
-}
-const visiveisSite = lista => (Array.isArray(lista) ? lista : []).filter(i => i && i.visivel !== false && !(window.__cardapiosPausados && window.__cardapiosPausados.has(cardapioDoBotaoSite(i)))).sort((a, b) => (a.ordem || 0) - (b.ordem || 0));
+const visiveisSite = lista => (Array.isArray(lista) ? lista : []).filter(i => i && i.visivel !== false).sort((a, b) => (a.ordem || 0) - (b.ordem || 0));
 // Cor própria de um botão (degradê nas letras quando for texto).
 function estiloCorSite(v, tipo) {
     if (!v) return '';
@@ -457,12 +433,6 @@ document.addEventListener("DOMContentLoaded", async function () {
     } catch(e) {}
 
     // EDITOR DO SITE: botões e textos vêm do tema no ar (ou do registro antigo do site).
-    try {
-        const lc = await carregarDadosSite('cardapios');
-        const lista = lc && Array.isArray(lc.lista) ? lc.lista : [];
-        try { localStorage.setItem('favu_cardapios_cache', JSON.stringify(lista)); } catch (e) {}
-        window.__cardapiosPausados = new Set(lista.filter(c => c && c.ativo === false).map(c => c.id));
-    } catch (e) {}
     const siteInicio = (window.__temaAtual && window.__temaAtual.conteudoInicio) || await carregarDadosSite('site_inicio');
     if (siteInicio) aplicarConteudoInicio(siteInicio);
 
